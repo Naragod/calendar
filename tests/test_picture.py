@@ -543,6 +543,15 @@ def test_light_text_reads_on_every_tile(font, save, name):
             assert min(colors.contrast(colors.parse(text.color), colors.parse(t.fill)) for t in cell.tiles) >= bar
 
 
+def test_groups_reach_the_mark_contrast_on_every_tile(font, save):
+    s = load(save(noise(35)), *NIGHT, 'my_dates.groups={past={color="#ff8a73",label="Past"},next={color="#c6ff4d",label="Next"}}',
+             'my_dates.dates=[{date="07-12",text="A",group="past"},{date="07-13",text="B",group="next"}]')
+    cells = build_scene(2027, s, font).cells
+    for cell, ink in ((cells[192], '#ff8a73'), (cells[193], '#c6ff4d')):
+        assert [cell.texts[0].color, cell.texts[-1].color] == [ink, ink]
+        assert min(colors.contrast(colors.parse(ink), colors.parse(t.fill)) for t in cell.tiles) >= 7
+
+
 def test_help_tiles_that_hide_their_text_are_reported(save):
     file = save(noise(33))
     with pytest.raises(config.ConfigError, match='legend.fill: labels.color #ffffff is hard to read on #ffffff'):
@@ -554,7 +563,7 @@ def test_help_tiles_that_hide_their_text_are_reported(save):
 def test_readme_night_example_works(font, save, tmp_path):
     """Copied from the README, so it stays true."""
     readme = (config.ROOT / 'README.md').read_text()
-    example = next(block for block in re.findall(r'```toml\n(.*?)```', readme, re.S) if 'color_number' in block)
+    example = next(block for block in re.findall(r'```toml\n(.*?)```', readme, re.S) if 'border_opacity' in block)
     path = tmp_path / 'night.toml'
     path.write_text(example.replace('source/jellyfish.jpg', save(noise(34))))
     s = config.load([str(path)])

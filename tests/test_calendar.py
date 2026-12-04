@@ -365,6 +365,58 @@ def test_name_that_never_fits_is_reported(font, overrides):
         build_scene(2027, config.load(overrides=['holidays.country=""', *overrides]), font)
 
 
+GROUPS = ['my_dates.groups={past={color="#7a1f5c",label="Past"},next={color="#0b5d1e",label="Upcoming"}}',
+          'my_dates.dates=[{date="07-12",text="One",group="past"},{date="07-13",text="Two",group="next"},{date="07-14",text="Three"}]']
+
+
+def test_groups_colour_their_names_and_numbers(font):
+    def colours(*overrides):
+        s = config.load(overrides=[*GROUPS, *overrides])
+        return [(c.texts[0].color, c.texts[-1].color) for c in build_scene(2027, s, font).cells[192:195]]
+    assert colours() == [('#000000', '#7a1f5c'), ('#000000', '#0b5d1e'), ('#000000', '#0e2987')]
+    assert colours('my_dates.color_number=true') == [(c, c) for c in ('#7a1f5c', '#0b5d1e', '#0e2987')]
+
+
+def test_group_holds_on_every_day_of_a_trip(font):
+    s = config.load(overrides=[GROUPS[0], 'my_dates.color_number=true',
+                               'my_dates.dates=[{date="07-12",until="07-14",text="Trip",group="next"}]'])
+    assert {c.texts[0].color for c in build_scene(2027, s, font).cells[192:195]} == {'#0b5d1e'}
+
+
+def test_holiday_colour_wins_over_a_group(font):
+    s = config.load(overrides=[GROUPS[0], 'my_dates.color_number=true', 'my_dates.dates=[{date="12-25",text="Us",group="next"}]'])
+    christmas = build_scene(2027, s, font).cells[358]
+    assert christmas.texts[0].color == s.holidays.color and christmas.texts[-1].color == '#0b5d1e'
+
+
+def test_first_of_two_groups_colours_the_number(font):
+    s = config.load(overrides=[GROUPS[0], 'my_dates.color_number=true',
+                               'my_dates.dates=[{date="07-12",text="A",group="next"},{date="07-12",text="B",group="past"}]'])
+    cell = build_scene(2027, s, font).cells[192]
+    assert [cell.texts[0].color, *(t.color for t in cell.texts[-2:])] == ['#0b5d1e', '#0b5d1e', '#7a1f5c']
+
+
+def test_key_lists_the_groups_in_use(font):
+    def lines(*overrides):
+        s = config.load(overrides=['holidays.country=""', *overrides])
+        return [(''.join(g.char for g in t.glyphs), t.color) for t in build_scene(2027, s, font).legend[2].texts]
+    everything = lines(*GROUPS)
+    assert [line for line in everything if line[1] != '#000000'] == [
+        ('Yourdates', '#0e2987'), ('Past', '#7a1f5c'), ('Upcoming', '#0b5d1e')]
+    one = lines(GROUPS[0], 'my_dates.dates=[{date="07-12",group="next"}]')
+    assert [line for line in one if line[1] != '#000000'] == [('Upcoming', '#0b5d1e')]
+
+
+@pytest.mark.parametrize('overrides', [
+    ['my_dates.dates=[{date="07-12",group="past"}]'], ['my_dates.groups={past=5}'], ['my_dates.groups={past={color="#000000"}}'],
+    ['my_dates.groups={past={color="red",label="Past"}}'], ['my_dates.groups={past={color="#000000",label=5}}'],
+    ['my_dates.groups={past={color=5,label="Past"}}'], [GROUPS[0], 'my_dates.dates=[{date="07-12",group=""}]'],
+    [GROUPS[0], 'my_dates.dates=[{date="07-12",group=["past"]}]'], ['my_dates.groups={""={color="#000000",label="Past"}}']])
+def test_bad_groups_are_reported(overrides):
+    with pytest.raises(config.ConfigError, match='my_dates'):
+        config.load(overrides=overrides)
+
+
 def test_heart_prints_in_a_name(font):
     s = config.load(overrides=['my_dates.dates=[{date="04-08",text="A ♥ B"}]'])
     assert 'A♥B' in strings(build_scene(2027, s, font).cells[97].texts)
