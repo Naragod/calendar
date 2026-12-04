@@ -1,5 +1,6 @@
 """Draw a Scene as an SVG document (the vector master for PNG and PDF export)."""
 import math
+from dataclasses import replace
 
 from .layout import Rect
 
@@ -22,7 +23,8 @@ def to_svg(scene, font):
         *_tiles(boxes),
         *(_rect(box.rect, f'url(#hl{i})') for i, box in enumerate(highlighted)),
         *(_patch(patch, scene.line_color) for patch in scene.patches),
-        *([_lines(solid, scene.month_divider, scene.month_color)] if solid else []),
+        *([_lines([_flush(s, scene.month_divider) for s in solid], scene.month_divider, scene.month_color)]
+          if solid else []),
         *(f'<path d="{_segment(segment)}" fill="none" stroke="url(#fd{i})" stroke-width="{_num(scene.month_divider)}"/>'
           for i, segment in enumerate(faded)),
         _lines(scene.grid_lines, scene.cell_border, scene.border_color, scene.border_opacity),   # cell borders stay unbroken
@@ -91,6 +93,13 @@ def _fade_gradient(gid, s, color):
     return (f'<linearGradient id="{gid}" gradientUnits="userSpaceOnUse" x1="{_num(s.x1)}" y1="{_num(s.y1)}" '
             f'x2="{_num(s.x2)}" y2="{_num(s.y2)}"><stop offset="0" stop-color="{color}" stop-opacity="0"/>'
             f'<stop offset="1" stop-color="{color}"/></linearGradient>')
+
+
+def _flush(s, width):
+    """A flat line that starts half its width later, so its square end stops at the grid's edge."""
+    if s.y1 != s.y2:
+        return s
+    return replace(s, x1=s.x1 + math.copysign(width / 2, s.x2 - s.x1))
 
 
 def _segment(s):

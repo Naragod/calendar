@@ -25,11 +25,14 @@ LABELS = {                       # kind: (text for a day, words for the legend)
     'day_of_month': (lambda day: str(day.day_of_month), 'day of month'),
     'week': (lambda day: str(day.week), 'week'),
     'month': (lambda day: str(day.month), 'month'),
+    'month_name': (lambda day: day.month_name, 'month'),
+    'day_and_month': (lambda day: day_and_month(day), 'day of month'),
     'week_month': (lambda day: f'{day.week}, {day.month}', 'week, month'),
     'none': (lambda day: '', ''),
 }
 DIVIDER_STYLES = ('fade', 'solid')
 NAME_ALIGNS = ('left', 'centre')
+WEIGHTS = ('regular', 'medium')
 TEXT_CONTRAST, MARK_CONTRAST = 4.5, 3.0     # WCAG's bars for small text and large text
 SMALLEST_NAME = 0.5              # share of the label size a long name may shrink to
 HALO_SHADE = 0.55                # how far a halo's colour goes from its box towards black or white
@@ -161,7 +164,7 @@ def make_cell(day, rect, fill, marks, settings, font):
     cfg = settings.labels
     highlight = (fill, dark_corner(fill, day.month, settings.highlight)) \
         if HIGHLIGHT_RULES[settings.highlight.days](day) else None
-    style = 'bold' if settings.weekends.bold and day.date.weekday() >= 5 else 'regular'
+    style = 'bold' if settings.weekends.bold and day.date.weekday() >= 5 else settings.labels.weight
     labels = slot_labels(rect, cfg, [label_text(kind, day, cfg) for kind in (cfg.centre, cfg.top_left, cfg.top_right)],
                          cfg.centre_size)
     texts = place_labels(labels, style, rect, highlight, settings, font)
@@ -206,7 +209,8 @@ def mark_names(marks, rect, highlight, settings, font):
     lines = []
     for mark in marks:
         size = name_size(mark.text, font, cfg.corner_size, width)
-        lines += [(line, size, mark_color(mark, settings)) for line in wrap(mark.text, font, size, width)]
+        color = mark_color(mark, settings)
+        lines += [(line, size, color) for line in balance(wrap(mark.text, font, size, width), font)]
     baseline = rect.y + rect.h - cfg.corner_top
     names = []
     for i, (line, size, color) in enumerate(reversed(lines[:NAME_LINES])):
@@ -240,6 +244,15 @@ def wrap(text, font, size, width):
     return lines + [line] if line else lines
 
 
+def balance(lines, font):
+    """Two lines re-split so the longer one is as short as it gets. Other counts stay as they are."""
+    if len(lines) != 2:
+        return lines
+    words = ' '.join(lines).split()
+    splits = [[' '.join(words[:i]), ' '.join(words[i:])] for i in range(1, len(words))]
+    return min(splits, key=lambda pair: max(font.width(line, 'text', 1) for line in pair))
+
+
 def dark_corner(fill, month, cfg):
     """Far-corner colour of a highlighted cell."""
     if cfg.dark_colors:
@@ -247,9 +260,17 @@ def dark_corner(fill, month, cfg):
     return colors.to_hex(colors.darken(colors.parse(fill), cfg.darkness, cfg.hue_shift))
 
 
+def day_and_month(day):
+    """'1 Oct' on the first of a month, then plain day numbers."""
+    return f'{day.day_of_month} {day.month_name}' if day.is_month_start else str(day.day_of_month)
+
+
 def label_text(kind, day, cfg):
-    if kind == 'day_of_month' and day.month == 1 and not cfg.january_day_of_month:
-        return ''
+    if day.month == 1 and not cfg.january_day_of_month:
+        if kind == 'day_of_month':
+            return ''
+        if kind == 'day_and_month':
+            return day.month_name if day.is_month_start else ''
     return LABELS[kind][0](day)
 
 

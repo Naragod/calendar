@@ -4,6 +4,7 @@ import datetime as dt
 from dataclasses import dataclass
 
 WEEK_NUMBERINGS = ('blocks', 'iso')
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,10 @@ class Day:
     @property
     def month(self):
         return self.date.month
+
+    @property
+    def month_name(self):
+        return MONTHS[self.month - 1]
 
     @property
     def day_of_month(self):

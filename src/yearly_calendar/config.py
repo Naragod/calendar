@@ -13,7 +13,8 @@ from .dates import WEEK_NUMBERINGS
 from .export import FORMATS
 from .logo import POSITIONS, read as read_logo
 from .marks import check_date, region
-from .model import COLOR_UNITS, DIVIDER_STYLES, HIGHLIGHT_RULES, LABELS, MARK_CONTRAST, NAME_ALIGNS, points
+from .model import COLOR_UNITS, DIVIDER_STYLES, HIGHLIGHT_RULES, LABELS, MARK_CONTRAST, NAME_ALIGNS, \
+    WEIGHTS, points
 from .picture import FITS, MAX_TILES, read as read_picture
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -106,6 +107,7 @@ class Labels:
     corner_top: float
     corner_left: float
     corner_right: float
+    weight: str
     halo: float
     name_align: str
     color: str
@@ -371,6 +373,7 @@ def validate(settings):
     choice(settings.colors.space, colors.SPACES, 'colors.space')
     choice(settings.highlight.days, HIGHLIGHT_RULES, 'highlight.days')
     choice(settings.labels.week_numbering, WEEK_NUMBERINGS, 'labels.week_numbering')
+    choice(settings.labels.weight, WEIGHTS, 'labels.weight')
     choice(settings.labels.name_align, NAME_ALIGNS, 'labels.name_align')
     choice(settings.logo.position, POSITIONS, 'logo.position')
     for slot in ('centre', 'top_left', 'top_right'):

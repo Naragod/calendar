@@ -89,7 +89,7 @@ text_color = "labels"   # text on dark corners: "labels" (same as labels.color),
 
 [labels]
 week_numbering = "blocks"   # "blocks": week 1 = 1-7 Jan. "iso": weeks run Monday to Sunday
-centre = "day_of_year"      # day_of_year, day_of_month, week, month, week_month or none
+centre = "day_of_year"      # day_of_year, day_of_month, day_and_month, week, month, month_name, week_month or none
 top_left = "day_of_month"
 top_right = "week_month"
 january_day_of_month = false    # in January the day of month equals the day of year
@@ -98,6 +98,7 @@ corner_size = 15.7              # height of the corner labels
 corner_top = 13.5               # gap from the box edge to the labels.
 corner_left = 13.5              # 13.5 leaves 9 pt clear of the border
 corner_right = 13.5
+weight = "regular"              # weekday numbers: "regular" or "medium", a bit thicker
 halo = 0                        # points of soft edge around text, in a shade of its box, for pictures. 0: none
 name_align = "centre"           # holiday and your-date names: "centre" or "left"
 color = "#000000"

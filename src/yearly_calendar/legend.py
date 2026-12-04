@@ -7,7 +7,6 @@ from .model import LABELS, Cell, Patch, Text, dark_corner, place_labels, slot_la
 
 KEY_HIGHLIGHT = {'month_end': 'month end', 'month_start': 'month start', 'none': ''}
 WEEK_NOTES = {'blocks': 'Week 1 is 1–7 January', 'iso': 'Weeks run Monday to Sunday'}
-MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 TILE_CELLS = 2                     # minimum width, in cells, of each legend tile
 
 
@@ -68,7 +67,7 @@ def legend_words(kind, cfg, n_days):
     words = LABELS[kind][1]
     if kind == 'day_of_year':
         return f'{words} (1–{n_days})'
-    if kind == 'day_of_month' and not cfg.january_day_of_month:
+    if kind in ('day_of_month', 'day_and_month') and not cfg.january_day_of_month:
         return f'{words} (from February)'
     return words
 
@@ -81,7 +80,7 @@ def overview_tile(rect, ctx):
     cfg = settings.labels
     size, gap = cfg.corner_size, cfg.corner_size * 0.5
     starts = [day for day in days if day.is_month_start]
-    entries = [(MONTHS[d.month - 1], str(d.day_of_year)) for d in starts]
+    entries = [(d.month_name, str(d.day_of_year)) for d in starts]
     entry_w = max(font.width(name, 'text', size) + gap + font.width(number, 'regular', size) for name, number in entries)
     inner = rect.w - cfg.corner_left - cfg.corner_right
     columns = next(n for n in (4, 3, 2) if (inner - entry_w) / (n - 1) >= entry_w + size or n == 2)
@@ -108,23 +107,23 @@ def key_tile(rect, ctx):
     red, a small month-end cell; then how weeks are counted."""
     grid, days, fill, settings, font = ctx.grid, ctx.days, ctx.fill, ctx.settings, ctx.font
     cfg = settings.labels
-    size, gap = cfg.corner_size, cfg.corner_size * 0.6
+    size, gap, mark_gap = cfg.corner_size, cfg.corner_size * 0.6, cfg.corner_size * 1.8
     rows = []
     if settings.weekends.bold:
         weekend = ' '.join(str(next(d.day_of_year for d in days if d.date.weekday() == wd)) for wd in (5, 6))
-        rows.append([(weekend, 'bold', cfg.color), ('Saturday, Sunday', 'text', cfg.color)])
+        rows.append(([(weekend, 'bold', cfg.color), ('Saturday, Sunday', 'text', cfg.color)], gap))
     marks = [(label, 'text', settings.holidays.color) for label in ctx.holiday_labels]
     marks += [(label, 'text', color) for label, color in date_labels(settings.my_dates)]
     if marks:
-        rows.append(marks)
+        rows.append((marks, mark_gap))                  # a wider gap, so each mark reads as its own
     if KEY_HIGHLIGHT[settings.highlight.days]:
-        rows.append([(None, None, None), (KEY_HIGHLIGHT[settings.highlight.days], 'text', cfg.color)])
+        rows.append(([(None, None, None), (KEY_HIGHLIGHT[settings.highlight.days], 'text', cfg.color)], gap))
     if {'week', 'week_month'} & {cfg.centre, cfg.top_left, cfg.top_right}:
-        rows.append([(WEEK_NOTES[cfg.week_numbering], 'text', cfg.color)])
+        rows.append(([(WEEK_NOTES[cfg.week_numbering], 'text', cfg.color)], gap))
     sample_w = size * 2.4
     sample_h = sample_w * grid.cell_h / grid.cell_w
     texts, samples, outlines = [], [], []
-    for baseline, runs in zip(tile_rows(rect, cfg, len(rows)), rows):
+    for baseline, (runs, run_gap) in zip(tile_rows(rect, cfg, len(rows)), rows):
         x = rect.x + cfg.corner_left
         for text, style, color in runs:
             if text is None:
@@ -134,5 +133,5 @@ def key_tile(rect, ctx):
                 x += sample_w + gap
                 continue
             texts.append(Text(tuple(font.place(text, style, size, x, baseline, 'left')), color))
-            x += font.width(text, style, size) + gap
+            x += font.width(text, style, size) + run_gap
     return tuple(texts), tuple(samples), tuple(outlines)
