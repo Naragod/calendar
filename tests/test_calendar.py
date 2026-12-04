@@ -1,5 +1,6 @@
 import datetime as dt
 import math
+import re
 from io import BytesIO
 
 import pytest
@@ -12,7 +13,7 @@ from yearly_calendar.export import render
 from yearly_calendar.font import CAP, Font
 from yearly_calendar.marks import my_dates, public_holidays
 from yearly_calendar.layout import Grid, Rect, build_grid, clear_of_grid, even_staircase, grid_lines, month_border, offset_outline, outline, tight_staircase
-from yearly_calendar.model import day_colors, wrap
+from yearly_calendar.model import balance, day_colors, wrap
 from yearly_calendar.scene import build_scene
 from yearly_calendar.svg import to_svg
 
@@ -265,7 +266,7 @@ def test_auto_text_colour_on_cell_without_labels(font):
 
 
 @pytest.mark.parametrize('override', ['title.text="{yr}"', 'output.formats="png"', 'grid.columns=0', 'output.dpi=0',
-                                      'holidays.country="ZZ"', 'holidays.subdivision="XX"', 'holidays.names=5', 'my_dates.dates=[{date="13-40"}]',
+                                      'labels.weight="heavy"', 'holidays.country="ZZ"', 'holidays.subdivision="XX"', 'holidays.names=5', 'my_dates.dates=[{date="13-40"}]',
                                       'my_dates.dates=[{date="07-12",until="tomorrow"}]', 'logo.height=0', 'logo.gap=-1', 'labels.name_align="right"', 'logo.position="below"', 'page.width="36cm"', 'page.height="0in"', 'page.width=-5', 'page.height="in"'])
 def test_bad_settings_are_reported(override):
     with pytest.raises(config.ConfigError):
@@ -363,6 +364,81 @@ def test_long_name_shrinks_to_two_lines_and_keeps_every_word(font):
 def test_name_that_never_fits_is_reported(font, overrides):
     with pytest.raises(ValueError, match='too long for its box'):
         build_scene(2027, config.load(overrides=['holidays.country=""', *overrides]), font)
+
+
+@pytest.mark.parametrize('text, lines', [
+    ('Sam saw a white owl', ['Sam saw a', 'white owl']), ('Grandma gets on a boat', ['Grandma gets', 'on a boat']),
+    ('UWR World Championship', ['UWR World', 'Championship'])])
+def test_two_line_names_split_evenly(font, text, lines):
+    assert balance(wrap(text, font, 15.7, 170.4), font) == lines
+
+
+def test_names_on_the_poster_split_evenly(font):
+    s = config.load(overrides=['holidays.country=""', 'my_dates.dates=[{date="07-12",text="Sam saw a white owl"}]'])
+    assert strings(build_scene(2027, s, font).cells[192].texts)[-2:] == ['Samsawa', 'whiteowl']
+
+
+def test_balance_keeps_other_counts(font):
+    for lines in ([], ['one line'], ['a b', 'c d', 'e f']):
+        assert balance(lines, font) == lines
+
+
+def test_balanced_lines_still_fit(font):
+    for text in ('Sam', 'one two three four', 'aaaaaaaaaa bb cc dd', 'a bbbbbbbbbbbbbb', 'The long way home again'):
+        greedy = wrap(text, font, 15.7, 170.4)
+        assert all(font.width(line, 'text', 15.7) <= max(font.width(g, 'text', 15.7) for g in greedy)
+                   for line in balance(greedy, font))
+        assert ' '.join(balance(greedy, font)) == text
+
+
+def test_key_lines_for_dates_stand_apart(font):
+    s = config.load(overrides=[*GROUPS, 'holidays.country=""'])
+    texts = [t for t in build_scene(2027, s, font).legend[2].texts if t.color != '#000000']
+    ends = [(t.glyphs[0].x, t.glyphs[-1].x + font.glyph('text', t.glyphs[-1].char).x_max * t.glyphs[-1].scale) for t in texts]
+    assert all(b[0] - a[1] > 1.5 * s.labels.corner_size for a, b in zip(ends, ends[1:]))
+
+
+def test_medium_weight_leaves_weekends_bold(font):
+    s = config.load(overrides=['labels.weight="medium"'])
+    styles = [{g.style for t in c.texts[:3] for g in t.glyphs} for c in build_scene(2027, s, font).cells[4:11]]
+    assert styles == [{'medium'}] * 4 + [{'bold'}] * 2 + [{'medium'}]
+
+
+def test_weights_grow():
+    """Regular, medium and bold digits get wider strokes in that order, so their ink spreads wider."""
+    widths = [sum(Font.load().glyph(style, d).x_max - Font.load().glyph(style, d).x_min for d in '0123456789')
+              for style in ('regular', 'medium', 'bold')]
+    assert widths[0] < widths[1] < widths[2]
+
+
+def test_month_names(font):
+    s = config.load(overrides=['labels.top_right="month_name"', 'holidays.country=""'])
+    cells = build_scene(2027, s, font).cells
+    assert [strings(cells[i].texts)[-1] for i in (0, 31, 273, 364)] == ['Jan', 'Feb', 'Oct', 'Dec']
+    assert 'Week1is1–7January' not in strings(build_scene(2027, s, font).legend[2].texts)
+    assert {g.style for g in cells[1].texts[-1].glyphs} == {'bold'}         # a Saturday
+
+
+def test_day_and_month_names_the_first(font):
+    s = config.load(overrides=['labels.top_left="day_and_month"', 'labels.top_right="none"', 'holidays.country=""'])
+    cells = build_scene(2027, s, font).cells
+    assert [strings(cells[i].texts)[1:] for i in (0, 1, 31, 32, 273)] == [['Jan'], [], ['1Feb'], ['2'], ['1Oct']]
+    anatomy = strings(build_scene(2027, s, font).legend[1].texts)
+    assert 'dayofmonth(fromFebruary)' in anatomy
+    s = config.load(overrides=['labels.top_left="day_and_month"', 'labels.january_day_of_month=true', 'holidays.country=""'])
+    assert [strings(c.texts)[1] for c in build_scene(2027, s, font).cells[:2]] == ['1Jan', '2']
+
+
+def test_solid_month_lines_stop_at_the_grid(font):
+    """On the staircase, the line under 31 January starts at its box, so its square end stays inside."""
+    s = config.load(overrides=['lines.month_divider_style="solid"'])
+    scene = build_scene(2027, s, font)
+    d = re.search(r'<path d="([^"]*)" fill="none" stroke="#000000" stroke-width="15"', to_svg(scene, font)).group(1)
+    half = s.lines.month_divider / 2
+    starts = {(round(float(x), 1), round(float(y), 1)) for x, y in re.findall(r'M([-\d.]+) ([-\d.]+)L', d)}
+    box = scene.cells[30].rect
+    assert (round(box.x + half, 1), round(box.y + box.h, 1)) in starts
+    assert (round(box.x, 1), round(box.y + box.h, 1)) not in starts
 
 
 GROUPS = ['my_dates.groups={past={color="#7a1f5c",label="Past"},next={color="#0b5d1e",label="Upcoming"}}',
