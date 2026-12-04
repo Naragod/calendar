@@ -30,6 +30,8 @@ LABELS = {                       # kind: (text for a day, words for the legend)
 }
 DIVIDER_STYLES = ('fade', 'solid')
 NAME_ALIGNS = ('left', 'centre')
+SMALLEST_NAME = 0.5              # share of the label size a long name may shrink to
+NAME_LINES = 2                   # lines of holiday and your-date names a box holds
 
 
 @dataclass(frozen=True)
@@ -174,22 +176,34 @@ def day_marks(year, settings):
 
 def mark_names(marks, rect, highlight, settings, font):
     """Holiday and your-date names at the bottom of the box, at the label size: on the left, or
-    centred. A second name stacks above the first."""
+    centred. A second name stacks above the first. A long name shrinks to fit two lines."""
     cfg = settings.labels
     kind_color = {'holiday': settings.holidays.color, 'mine': settings.my_dates.color}
     width = rect.w - cfg.corner_left - cfg.corner_right
     x = rect.x + rect.w / 2 if cfg.name_align == 'centre' else rect.x + cfg.corner_left
-    lines = [(line, kind_color[mark.kind]) for mark in marks if mark.text
-             for line in wrap(mark.text, font, cfg.corner_size, width)][:2]
+    lines = []
+    for mark in marks:
+        size = name_size(mark.text, font, cfg.corner_size, width)
+        lines += [(line, size, kind_color[mark.kind]) for line in wrap(mark.text, font, size, width)]
     baseline = rect.y + rect.h - cfg.corner_top
     names = []
-    for i, (line, color) in enumerate(reversed(lines)):
-        glyphs = tuple(font.place(line, 'text', cfg.corner_size, x, baseline - i * cfg.corner_size * 1.6,
+    for i, (line, size, color) in enumerate(reversed(lines[:NAME_LINES])):
+        glyphs = tuple(font.place(line, 'text', size, x, baseline - i * cfg.corner_size * 1.6,
                                   cfg.name_align))
         if highlight:
             color = highlight_text_color(highlight, rect, [glyphs], font, 'auto', color)
         names.insert(0, Text(glyphs, color))
     return tuple(names)
+
+
+def name_size(text, font, size, width):
+    """The largest size, from `size` down, at which `text` wraps onto NAME_LINES lines or fewer."""
+    smallest = size * SMALLEST_NAME
+    while size >= smallest:
+        if len(wrap(text, font, size, width)) <= NAME_LINES:
+            return size
+        size *= 0.98
+    raise ValueError(f'the name {text!r} is too long for its box. Make it shorter')
 
 
 def wrap(text, font, size, width):
