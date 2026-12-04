@@ -80,6 +80,20 @@ dates = [
 label = "Your dates"    # their line in the white tiles
 ```
 
+Dates can come in groups, each with its own colour and line in the white tiles:
+
+```toml
+[my_dates]
+color_number = true     # the big number takes the colour too
+groups = { past = { color = "#7a1f5c", label = "Past" }, next = { color = "#0b5d1e", label = "Upcoming" } }
+dates = [
+  { date = "2027-03-14", text = "Race day", group = "next" },
+  { date = "07-12", text = "Moved in", group = "past" },
+]
+```
+
+You pick the group. The poster stays the same as time goes by.
+
 ## Draw a picture
 
 Give the poster a photo or a drawing. Each day box takes one colour from it. For more detail, split each box into small tiles with `tiles`:
