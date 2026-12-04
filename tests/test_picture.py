@@ -229,6 +229,14 @@ def test_bad_settings_are_reported_by_name(override):
         config.load(overrides=[override])
 
 
+@pytest.mark.parametrize('override', ['lines.border_opacity=2', 'lines.border_opacity=nan', 'lines.border_color="red"',
+                                      'lines.month_color="#12"', 'lines.frame_color="x"', 'labels.halo=-1',
+                                      'labels.halo=inf', 'labels.halo=nan', 'legend.fill="navy"'])
+def test_bad_night_settings_are_reported_by_name(override):
+    with pytest.raises(config.ConfigError, match=override.split('=')[0]):
+        config.load(overrides=[override])
+
+
 @pytest.mark.parametrize('name, content', [
     ('a.png', b''), ('a.png', b'hello'), ('a.svg', b'hello'), ('a.svg', b'<html/>'),
     ('a.svg', b'<svg xmlns="http://www.w3.org/2000/svg"/>')])
@@ -296,13 +304,13 @@ def test_text_reads_with_other_settings(font, save, overrides):
 
 
 def test_white_text_gets_dark_boxes(font, save):
-    s = load(save(Image.new('RGB', (9, 9), 'white')), 'labels.color="#ffffff"', 'holidays.country=""',
+    s = load(save(Image.new('RGB', (9, 9), 'white')), 'labels.color="#ffffff"', 'legend.fill="#000000"', 'holidays.country=""',
              'highlight.days="none"')
     check_readable(build_scene(2027, s, font), s, font)
 
 
 def test_white_text_and_navy_names_are_reported(font, save):
-    s = load(save(noise(8)), 'labels.color="#ffffff"', 'holidays.country=""', 'highlight.days="none"',
+    s = load(save(noise(8)), 'labels.color="#ffffff"', 'legend.fill="#000000"', 'holidays.country=""', 'highlight.days="none"',
              'my_dates.dates=[{date="07-12",text="Mum"}]')
     with pytest.raises(ValueError, match='2027-07-12'):
         build_scene(2027, s, font)
@@ -482,7 +490,7 @@ def test_fill_under_the_tiles_is_their_average(font, save):
 
 
 def test_hopeless_tiles_are_reported(font, save):
-    s = load(save(noise(24)), 'picture.tiles=4', 'labels.color="#ffffff"', 'holidays.country=""',
+    s = load(save(noise(24)), 'picture.tiles=4', 'labels.color="#ffffff"', 'legend.fill="#000000"', 'holidays.country=""',
              'my_dates.dates=[{date="07-12",text="Mum"}]')
     with pytest.raises(ValueError, match='2027-07-12'):
         build_scene(2027, s, font)
@@ -517,6 +525,105 @@ def test_drawn_tiles_stay_inside_their_box(font, save):
 def test_tiles_at_other_sizes(font, save, size):
     s = load(save(noise(26)), 'picture.tiles=4', *cli.overrides_from(cli.parse_args(['2027', '--size', size])))
     assert {len(c.tiles) for c in build_scene(2027, s, font).cells} == {16}
+
+
+# --- night posters: light text on a dark picture --------------------------------------------
+
+NIGHT = ['picture.tiles=4', 'picture.lightness=[0.2,0.57]', 'picture.mark_contrast=7', 'labels.color="#ffffff"',
+         'my_dates.color="#ffe27a"', 'my_dates.color_number=true', 'holidays.country=""', 'legend.fill="#061a3a"',
+         'labels.halo=2.5', 'my_dates.dates=[{date="07-12",text="Mum"}]']
+
+
+@pytest.mark.parametrize('name', PICTURES)
+def test_light_text_reads_on_every_tile(font, save, name):
+    s = load(save(PICTURES[name]), *NIGHT)
+    for cell in build_scene(2027, s, font).cells:
+        for text in cell.texts:
+            bar = 4.5 if text.color == '#ffffff' else 7
+            assert min(colors.contrast(colors.parse(text.color), colors.parse(t.fill)) for t in cell.tiles) >= bar
+
+
+def test_help_tiles_that_hide_their_text_are_reported(save):
+    file = save(noise(33))
+    with pytest.raises(config.ConfigError, match='legend.fill: labels.color #ffffff is hard to read on #ffffff'):
+        load(file, 'labels.color="#ffffff"')
+    load(file, 'labels.color="#ffffff"', 'legend.fill="#061a3a"')
+    load(file, 'labels.color="#ffffff"', 'overview.show=false', 'legend.show=false', 'key.show=false')
+
+
+def test_readme_night_example_works(font, save, tmp_path):
+    """Copied from the README, so it stays true."""
+    readme = (config.ROOT / 'README.md').read_text()
+    example = next(block for block in re.findall(r'```toml\n(.*?)```', readme, re.S) if 'color_number' in block)
+    path = tmp_path / 'night.toml'
+    path.write_text(example.replace('source/jellyfish.jpg', save(noise(34))))
+    s = config.load([str(path)])
+    for cell in build_scene(2027, s, font).cells:
+        for text in cell.texts:
+            assert min(colors.contrast(colors.parse(text.color), colors.parse(t.fill)) for t in cell.tiles) >= 4.5
+
+
+def test_tiles_of_the_legend_take_the_fill(font, save):
+    scene = build_scene(2027, load(save(noise(30)), *NIGHT), font)
+    assert {tile.fill for tile in scene.legend} == {'#061a3a', scene.cells[0].fill}      # the tiles and the month-end sample
+
+
+def test_marked_day_number_takes_its_colour(font, save):
+    def number(*overrides):
+        s = config.load(overrides=['my_dates.dates=[{date="07-12",text="Mum"},{date="12-25",text="Mum"}]', *overrides])
+        cells = build_scene(2027, s, font).cells
+        return [cells[i].texts[0].color for i in (192, 358)], s
+    (plain, holiday), s = number()
+    assert (plain, holiday) == (s.labels.color, s.holidays.color)
+    (plain, holiday), s = number('my_dates.color_number=true')
+    assert (plain, holiday) == (s.my_dates.color, s.holidays.color)      # a holiday stays red
+
+
+def test_halo_is_darker_round_light_text_and_lighter_round_dark_text(font, save):
+    file = save(Image.new('RGB', (9, 9), '#3f6f93'))
+    for ink, darker in (('#ffffff', True), ('#000000', False)):
+        s = load(file, *EXACT, f'labels.color="{ink}"', 'labels.halo=2', 'key.show=false', 'legend.show=false',
+                 'overview.show=false')
+        cell = build_scene(2027, s, font).cells[50]
+        for text in cell.texts:
+            color, width = text.halo
+            assert width == 2
+            assert (colors.luminance(colors.parse(color)) < colors.luminance(colors.parse(cell.fill))) is darker
+
+
+def test_halo_reaches_its_width_at_every_text_size(font, save):
+    """A glyph's stroke sits half outside its edge, so it is drawn twice as wide, before scaling."""
+    svg = to_svg(build_scene(2027, load(save(noise(32)), *NIGHT), font), font)
+    drawn = re.findall(r'stroke-width="([\d.]+)" transform="translate\([^)]*\) scale\(([\d.]+)\)"', svg)
+    assert len({scale for _, scale in drawn}) >= 2
+    assert all(float(width) * float(scale) == pytest.approx(5, rel=0.06) for width, scale in drawn)
+
+
+def test_halo_draws_under_the_text(font, save):
+    svg = to_svg(build_scene(2027, load(save(noise(31)), *NIGHT), font), font)
+    last_halo = svg.rindex('stroke-opacity="0.75"')
+    assert last_halo < svg.index('<g fill="#ffffff"><use')
+
+
+def test_no_halo_by_default(font):
+    scene = build_scene(2027, config.load(), font)
+    assert all(text.halo is None for cell in scene.cells for text in cell.texts)
+    assert 'stroke-opacity' not in to_svg(scene, font)
+
+
+def test_line_colours(font):
+    s = config.load(overrides=['lines.border_color="#111111"', 'lines.border_opacity=0.3', 'lines.month_color="#222222"',
+                               'lines.frame_color="#333333"'])
+    svg = to_svg(build_scene(2027, s, font), font)
+    assert 'stroke="#111111" stroke-width="9" stroke-opacity="0.3"' in svg
+    assert 'stroke="#222222" stroke-width="15"' in svg and 'stop-color="#222222"' in svg
+    assert 'fill="#333333" fill-rule="evenodd"' in svg
+
+
+def test_line_colours_follow_the_main_colour(font):
+    svg = to_svg(build_scene(2027, config.load(overrides=['lines.color="#123456"']), font), font)
+    assert 'stroke="#123456" stroke-width="9"' in svg and 'stroke="#123456" stroke-width="15"' in svg
+    assert 'fill="#123456" fill-rule="evenodd"' in svg
 
 
 # --- the rest of the poster -------------------------------------------------------------
