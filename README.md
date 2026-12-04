@@ -63,7 +63,7 @@ observed = true           # when a holiday falls on a weekend, also mark the wee
 label = "England bank holiday"    # the holiday line in the white tiles
 ```
 
-A long name wraps onto a second line and crowds the day number. Give it a shorter name:
+A long name wraps onto a second line. A longer one shrinks to fit two lines. Give it a shorter name:
 
 ```toml
 names = { "Thanksgiving Day" = "Thanksgiving" }
@@ -78,6 +78,43 @@ dates = [
   { date = "2027-08-02", until = "2027-08-09", text = "Japan trip" },  # one trip
 ]
 label = "Your dates"    # their line in the white tiles
+```
+
+## Draw a picture
+
+Give the poster a photo or a drawing. Each day box turns into one pixel of it:
+
+```sh
+.venv/bin/yearly_calendar 2027 --set picture.file=~/Pictures/jellyfish.jpg
+```
+
+PNG, JPG, WebP and SVG files work. To tune the picture, put these lines in your settings file:
+
+```toml
+[picture]
+file = "source/jellyfish.jpg"   # from the project folder
+crop = [0, 0, 1, 0.6]           # use the top 60%: left, top, right, bottom
+fit = "cover"                   # or "contain" to show it all, "stretch" to bend it to the grid
+detail = 0.8                    # 0 to 1. Higher keeps thin lines
+saturation = 1.5                # above 1: stronger colours
+lightness = [0.6, 1]            # the darkest and lightest tone
+mark_contrast = 4.5             # 3 or more. Higher makes holidays and your dates stand out
+```
+
+Text stays easy to read. A box gets lighter or darker where its text asks for it.
+
+The grid is 21 boxes wide and 18 tall. Big shapes work best, so crop close to your subject. The year and the white tiles cover the top left.
+
+To draw each box yourself, make a picture of 21 × 18 px. These lines keep your colours:
+
+```toml
+[picture]
+file = "source/drawing.png"
+fit = "stretch"
+detail = 0
+saturation = 1
+lightness = [0, 1]
+mark_contrast = 3
 ```
 
 ## Change the look
@@ -103,6 +140,7 @@ color = "#c3f0ff"
 | To change | Edit |
 |---|---|
 | The colours | `[[colors.stops]]`: a colour at a date (`"MM-DD"`) |
+| A picture in the boxes | `[picture]` |
 | How often the colour shifts | `colors.by`: `"day"`, `"week"` or `"month"` |
 | Box size | `grid.cell_width`, `grid.cell_height` |
 | Boxes in each row | `grid.columns` |

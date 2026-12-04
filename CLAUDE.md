@@ -6,7 +6,8 @@
 
 - The 2027 and 2028 posters in `output/` are ready to print at 60 × 40 in.
 - Every digit and letter comes from the font Inter.
-- 218 tests pass.
+- 397 tests pass.
+- `[picture]` draws any photo or drawing with the day boxes.
 - The code lives at https://github.com/Naragod/calendar.
 
 ## Commands
@@ -29,7 +30,8 @@ Settings → a scene of plain data → SVG → PNG and PDF. Nothing draws until 
 
 1. `config.py` loads `calendar.toml`, then presets, then `--set` values. It checks them all.
 2. `scene.py` builds the grid. `model.py` adds the day boxes. `legend.py` adds the white tiles.
-3. `svg.py` draws the scene. `export.py` turns the SVG into a PNG and a PDF.
+3. `picture.py` gives each box its colour when `picture.file` is set. `scene.py` then shades each box until its text reads.
+4. `svg.py` draws the scene. `export.py` turns the SVG into a PNG and a PDF.
 
 ## How to check a change
 
@@ -53,8 +55,9 @@ cmp output/2027/2027_Yearly_Calendar.svg /tmp/check/2027_Yearly_Calendar.svg
 
 - **Glyphs.** `assets/digits.json` holds Inter's digits at weights 400 and 700. `tools/extract_digits.py` rebuilds it.
 - **Letters.** `assets/letters.json` holds Inter's letters. A missing letter stops the render. Add it with `tools/extract_letters.py`.
-- **Long holiday names.** A box fits about 170 pt of label text. A longer name wraps and crowds the day number. Shorten it in `holidays.names`.
+- **Long holiday names.** A box fits about 170 pt of label text. A longer name wraps. Past two lines it shrinks. Shorten it in `holidays.names`.
 - **Room for the white tiles.** Each tile takes at least 2 empty boxes at the start of row 0. The `"even"` staircase leaves room. The render says when a staircase leaves too few.
+- **Pictures.** Add no code for a new picture. Set `[picture]` in a settings file. Personal pictures go in `source/`.
 - **Contrast.** Black text reaches 4.5:1 on every box. Red and navy names reach 3:1. Tests check both, for 2026 to 2030.
 - **Local folders.** `.gitignore` keeps `source/`, `drafts/` and `output/` on this machine. The Canva files in `source/` stay off GitHub.
 - **Research.** The full design research sits in `drafts/research/`. `docs/design.md` sums it up.
