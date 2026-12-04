@@ -82,7 +82,7 @@ label = "Your dates"    # their line in the white tiles
 
 ## Draw a picture
 
-Give the poster a photo or a drawing. Each day box turns into one pixel of it:
+Give the poster a photo or a drawing. Each day box takes one colour from it. For more detail, split each box into small tiles with `tiles`:
 
 ```sh
 .venv/bin/yearly_calendar 2027 --set picture.file=~/Pictures/jellyfish.jpg
@@ -93,6 +93,7 @@ PNG, JPG, WebP and SVG files work. To tune the picture, put these lines in your 
 ```toml
 [picture]
 file = "source/jellyfish.jpg"   # from the project folder
+tiles = 4                       # 4 x 4 small tiles in each day, for a sharper picture. 1 to 16
 crop = [0, 0, 1, 0.6]           # use the top 60%: left, top, right, bottom
 fit = "cover"                   # or "contain" to show it all, "stretch" to bend it to the grid
 detail = 0.8                    # 0 to 1. Higher keeps thin lines
@@ -103,7 +104,36 @@ mark_contrast = 4.5             # 3 or more. Higher makes holidays and your date
 
 Text stays easy to read. A box gets lighter or darker where its text asks for it.
 
-The grid is 21 boxes wide and 18 tall. Big shapes work best, so crop close to your subject. The year and the white tiles cover the top left.
+The grid is 21 boxes wide and 18 tall. With one colour per box, big shapes work best. A photo looks good from `tiles = 4` up. A thin `lines.cell_border`, like 4, lets more of it show. The year and the white tiles cover the top left.
+
+For a night look, go dark with light text:
+
+```toml
+[picture]
+file = "source/jellyfish.jpg"
+tiles = 4
+lightness = [0.2, 0.57]         # dark enough for white numbers
+
+[labels]
+color = "#ffffff"
+halo = 2.5                      # a soft dark edge around text
+
+[lines]
+color = "#e8f6ff"               # month lines
+border_color = "#9fd8ff"        # day lines
+border_opacity = 0.3            # see-through
+frame_color = "#061a3a"
+
+[legend]
+fill = "#061a3a"                # the white tiles turn dark too
+
+[my_dates]
+color = "#ffe27a"               # gold names
+color_number = true             # gold numbers to match
+
+[holidays]
+color = "#ff9d9d"               # a light red. The usual red is too dark here
+```
 
 To draw each box yourself, make a picture of 21 × 18 px. These lines keep your colours:
 
@@ -145,6 +175,8 @@ color = "#c3f0ff"
 | Box size | `grid.cell_width`, `grid.cell_height` |
 | Boxes in each row | `grid.columns` |
 | The steps at the top left | `grid.staircase` |
+| Line colours | `lines.border_color`, `lines.border_opacity`, `lines.month_color`, `lines.frame_color` |
+| A soft edge around text | `labels.halo` |
 | Line widths | `lines.cell_border`, `lines.frame`, `lines.month_divider` |
 | The dark corner on each month's last day | `[highlight]` |
 | What each corner shows | `labels.centre`, `labels.top_left`, `labels.top_right` |
