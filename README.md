@@ -193,7 +193,8 @@ color = "#c3f0ff"
 | A soft edge around text | `labels.halo` |
 | Line widths | `lines.cell_border`, `lines.frame`, `lines.month_divider` |
 | The dark corner on each month's last day | `[highlight]` |
-| What each corner shows | `labels.centre`, `labels.top_left`, `labels.top_right` |
+| What each corner shows | `labels.centre`, `labels.top_left`, `labels.top_right`. `"month_name"` shows Oct. `"day_and_month"` shows 1 Oct on each first |
+| Thicker weekday numbers | `labels.weight = "medium"` |
 | Where holiday and your-date names sit | `labels.name_align`: `"left"` or `"centre"` |
 | How weeks are counted | `labels.week_numbering`: `"blocks"` or `"iso"` |
 | Bold weekends | `weekends.bold` |
