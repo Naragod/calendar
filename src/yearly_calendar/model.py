@@ -172,11 +172,18 @@ def make_cell(day, rect, fill, marks, settings, font):
 
 
 def number_color(marks, settings):
-    """The big number's own colour on a marked day: a holiday's comes first. None on other days."""
-    kinds = {mark.kind for mark in marks}
-    if 'holiday' in kinds:
+    """The big number's own colour on a marked day: holidays come first in `marks`. None on other days."""
+    if not marks or (marks[0].kind == 'mine' and not settings.my_dates.color_number):
+        return None
+    return mark_color(marks[0], settings)
+
+
+def mark_color(mark, settings):
+    if mark.kind == 'holiday':
         return settings.holidays.color
-    return settings.my_dates.color if 'mine' in kinds and settings.my_dates.color_number else None
+    if mark.group:
+        return settings.my_dates.groups[mark.group]['color']
+    return settings.my_dates.color
 
 
 def day_marks(year, settings):
@@ -194,13 +201,12 @@ def mark_names(marks, rect, highlight, settings, font):
     """Holiday and your-date names at the bottom of the box, at the label size: on the left, or
     centred. A second name stacks above the first. A long name shrinks to fit two lines."""
     cfg = settings.labels
-    kind_color = {'holiday': settings.holidays.color, 'mine': settings.my_dates.color}
     width = rect.w - cfg.corner_left - cfg.corner_right
     x = rect.x + rect.w / 2 if cfg.name_align == 'centre' else rect.x + cfg.corner_left
     lines = []
     for mark in marks:
         size = name_size(mark.text, font, cfg.corner_size, width)
-        lines += [(line, size, kind_color[mark.kind]) for line in wrap(mark.text, font, size, width)]
+        lines += [(line, size, mark_color(mark, settings)) for line in wrap(mark.text, font, size, width)]
     baseline = rect.y + rect.h - cfg.corner_top
     names = []
     for i, (line, size, color) in enumerate(reversed(lines[:NAME_LINES])):

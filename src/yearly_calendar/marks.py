@@ -10,6 +10,7 @@ class Mark:
     date: dt.date
     text: str           # empty on the later days of a multi-day entry
     kind: str           # 'holiday' or 'mine'
+    group: str = ''     # one of my_dates.groups, or empty
 
 
 def region(country, subdivision, observed=False, year=None):
@@ -44,7 +45,8 @@ def my_dates(entries, year):
                 end = end.replace(year=end.year + 1)
             days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
             days = [day for day in days if day.year == year]
-            marks += [Mark(day, entry.get('text', '') if i == 0 else '', 'mine') for i, day in enumerate(days)]
+            marks += [Mark(day, entry.get('text', '') if i == 0 else '', 'mine', entry.get('group', ''))
+                      for i, day in enumerate(days)]
     return marks
 
 

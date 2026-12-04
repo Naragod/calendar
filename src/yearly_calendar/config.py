@@ -132,6 +132,7 @@ class MyDates:
     color_number: bool
     label: str
     dates: list
+    groups: dict
 
 
 @dataclass(frozen=True)
@@ -278,6 +279,11 @@ def _shares(values, count):
     return len(values) == count and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in values)
 
 
+def _is_group(group):
+    return isinstance(group, dict) and set(group) == {'color', 'label'} \
+        and all(isinstance(value, str) for value in group.values())
+
+
 def _optional_color(value):
     """Raise ValueError unless `value` is empty or a colour."""
     if value:
@@ -307,9 +313,16 @@ def validate(settings):
         raise ConfigError('grid.columns, grid.cell_width and grid.cell_height must be above 0')
     if not (settings.grid.staircase in ('even', 'tight') or isinstance(settings.grid.staircase, list)):
         raise ConfigError('grid.staircase must be "even", "tight" or a list of numbers, like [4, 3, 2, 1]')
+    for name, group in settings.my_dates.groups.items():
+        if not name or not _is_group(group):
+            raise ConfigError(f'my_dates.groups {name!r} takes a "color" and a "label": {group!r}')
+        _check(colors.parse, group['color'], f'my_dates.groups {name!r}')
     for entry in settings.my_dates.dates:
-        if not isinstance(entry, dict) or 'date' not in entry or set(entry) - {'date', 'until', 'text'}:
-            raise ConfigError(f'each of my_dates.dates takes a "date". It can also take "until" and "text": {entry!r}')
+        if not isinstance(entry, dict) or 'date' not in entry or set(entry) - {'date', 'until', 'text', 'group'}:
+            raise ConfigError('each of my_dates.dates takes a "date". '
+                              f'It can also take "until", "text" and "group": {entry!r}')
+        if 'group' in entry:
+            choice(entry['group'], list(settings.my_dates.groups), 'my_dates.dates group')
         for key in ('date', 'until'):
             if key in entry:
                 _check(check_date, entry[key], f'my_dates.dates {key}')

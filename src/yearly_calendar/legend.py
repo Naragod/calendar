@@ -96,6 +96,13 @@ def overview_tile(rect, ctx):
     return tuple(texts), (), ()
 
 
+def date_labels(cfg):
+    """(label, colour) of each kind of your dates in use: those with no group, then the groups."""
+    used = {entry.get('group', '') for entry in cfg.dates}
+    plain = [(cfg.label, cfg.color)] if '' in used else []
+    return plain + [(group['label'], group['color']) for name, group in cfg.groups.items() if name in used]
+
+
 def key_tile(rect, ctx):
     """One row per marking, each led by a real sample of it: bold weekend numbers, the holiday
     red, a small month-end cell; then how weeks are counted."""
@@ -107,8 +114,7 @@ def key_tile(rect, ctx):
         weekend = ' '.join(str(next(d.day_of_year for d in days if d.date.weekday() == wd)) for wd in (5, 6))
         rows.append([(weekend, 'bold', cfg.color), ('Saturday, Sunday', 'text', cfg.color)])
     marks = [(label, 'text', settings.holidays.color) for label in ctx.holiday_labels]
-    if settings.my_dates.dates:
-        marks.append((settings.my_dates.label, 'text', settings.my_dates.color))
+    marks += [(label, 'text', color) for label, color in date_labels(settings.my_dates)]
     if marks:
         rows.append(marks)
     if KEY_HIGHLIGHT[settings.highlight.days]:
