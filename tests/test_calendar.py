@@ -12,7 +12,7 @@ from yearly_calendar.export import render
 from yearly_calendar.font import CAP, Font
 from yearly_calendar.marks import my_dates, public_holidays
 from yearly_calendar.layout import Grid, Rect, build_grid, clear_of_grid, even_staircase, grid_lines, month_border, offset_outline, outline, tight_staircase
-from yearly_calendar.model import day_colors
+from yearly_calendar.model import day_colors, wrap
 from yearly_calendar.scene import build_scene
 from yearly_calendar.svg import to_svg
 
@@ -338,6 +338,36 @@ def test_holidays_are_red_letter_days(font):
     left = glyphs[0].x + font.glyph('text', glyphs[0].char).x_min * glyphs[0].scale
     right = glyphs[-1].x + font.glyph('text', glyphs[-1].char).x_max * glyphs[-1].scale
     assert (left + right) / 2 == pytest.approx(christmas.rect.x + christmas.rect.w / 2)
+
+
+def test_long_name_shrinks_to_two_lines_and_keeps_every_word(font):
+    name = 'Grandma and Grandpa visit from the coast'
+    s = config.load(overrides=['my_dates.dates=[{date="07-12",text="%s"}]' % name])
+    cell = build_scene(2027, s, font).cells[192]
+    names = [t for t in cell.texts if t.color == s.my_dates.color]
+    assert len(names) == 2
+    assert ''.join(strings(names)) == name.replace(' ', '')
+    assert all(0 < g.scale < s.labels.corner_size / CAP for t in names for g in t.glyphs)
+    size = names[0].glyphs[0].scale * CAP
+    assert len(wrap(name, font, size * 1.03, cell.rect.w - 2 * s.labels.corner_left)) > 2      # no smaller than it has to be
+    margin = s.labels.corner_left
+    for t in names:
+        ink = [g.x + edge * g.scale for g in t.glyphs
+               for edge in (font.glyph(g.style, g.char).x_min, font.glyph(g.style, g.char).x_max)]
+        assert cell.rect.x + margin - 0.01 <= min(ink) and max(ink) <= cell.rect.x + cell.rect.w - margin + 0.01
+
+
+@pytest.mark.parametrize('overrides', [
+    ['my_dates.dates=[{date="07-12",text="%s"}]' % ('word ' * 60)],
+    ['labels.corner_left=99', 'labels.corner_right=99', 'my_dates.dates=[{date="07-12",text="three short words"}]']])
+def test_name_that_never_fits_is_reported(font, overrides):
+    with pytest.raises(ValueError, match='too long for its box'):
+        build_scene(2027, config.load(overrides=['holidays.country=""', *overrides]), font)
+
+
+def test_heart_prints_in_a_name(font):
+    s = config.load(overrides=['my_dates.dates=[{date="04-08",text="A ♥ B"}]'])
+    assert 'A♥B' in strings(build_scene(2027, s, font).cells[97].texts)
 
 
 @pytest.mark.parametrize('year', range(2026, 2031))
