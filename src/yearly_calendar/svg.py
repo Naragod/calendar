@@ -1,6 +1,10 @@
 """Draw a Scene as an SVG document (the vector master for PNG and PDF export)."""
 import math
 
+from .layout import Rect
+
+SEAM = 1.0       # pt a picture tile reaches under its neighbours
+
 
 def to_svg(scene, font):
     boxes = list(scene.cells) + list(scene.legend)
@@ -14,6 +18,7 @@ def to_svg(scene, font):
     body = [
         f'<rect width="{_num(scene.width)}" height="{_num(scene.height)}" fill="{scene.background}"/>',
         *_cell_groups(boxes),
+        *_tiles(boxes),
         *(_rect(box.rect, f'url(#hl{i})') for i, box in enumerate(highlighted)),
         *(_patch(patch, scene.line_color) for patch in scene.patches),
         *([_lines(solid, scene.month_divider, scene.line_color)] if solid else []),
@@ -63,6 +68,13 @@ def _cell_groups(cells):
     for cell in cells:
         groups.setdefault(cell.fill, []).append(_rect(cell.rect))
     return [f'<g fill="{fill}">' + ''.join(rects) + '</g>' for fill, rects in groups.items()]
+
+
+def _tiles(cells):
+    """Each tile reaches a little past its right and bottom edge, under the next one, so no seams show."""
+    return [''.join(_rect(Rect(t.rect.x, t.rect.y, min(t.rect.w + SEAM, cell.rect.x + cell.rect.w - t.rect.x),
+                               min(t.rect.h + SEAM, cell.rect.y + cell.rect.h - t.rect.y)), t.fill)
+                    for t in cell.tiles) for cell in cells if cell.tiles]
 
 
 def _highlight_gradient(gid, cell):

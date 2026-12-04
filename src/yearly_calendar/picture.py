@@ -1,4 +1,4 @@
-"""A picture drawn with the day boxes: read it, lay it over the grid, and give each box one colour."""
+"""A picture drawn with the day boxes: read it, lay it over the grid, and give each box its tile colours."""
 import io
 import math
 from pathlib import Path
@@ -11,21 +11,26 @@ from .logo import read as read_svg
 
 ROOT = Path(__file__).resolve().parents[2]
 FITS = ('cover', 'contain', 'stretch')      # config.validate accepts exactly these
+MAX_TILES = 16              # tiles along a box side. More slows the render down
 SHORT_SIDE, LONG_SIDE = 1000, 4000          # px: small pictures grow towards these, so cuts stay accurate
-SUB = 12                    # sub-pixels per box side, to find the lines and edges
-STANDOUT = 1 / 3            # share of a box's sub-pixels that count as standing out
-NEIGHBOURS = 1.5            # blur radius, in boxes, of the surroundings they stand out from
-CLIP_DARK, CLIP_LIGHT = 0.15, 0.02          # share of the boxes a squeeze lets meet each end
+SUB, MIN_SUB = 12, 2        # sub-pixels per box side, and the fewest per tile side, to find the lines and edges
+STANDOUT = 1 / 3            # share of a tile's sub-pixels that count as standing out
+NEIGHBOURS = 1.5            # blur radius, in tiles, of the surroundings they stand out from
+CLIP_DARK, CLIP_LIGHT = 0.15, 0.02          # share of the tiles a squeeze lets meet each end
 STEPS = 100                 # shades tried between a colour and white or black
 
 
 def day_colors(cfg, grid, slots):
-    """One colour per (row, col) in `slots`. The picture covers the whole grid, staircase and tiles too."""
+    """The tile colours of each (row, col) box in `slots`: cfg.tiles rows of cfg.tiles, in reading order.
+    The picture covers the whole grid, staircase and white tiles too."""
     image = on_background(cut(read(cfg.file), cfg.crop), cfg.background)
     image = pad(image, grid.width / grid.height, cfg.background) if cfg.fit == 'contain' else image
     box = cover_box(image.size, grid.width / grid.height) if cfg.fit == 'cover' else (0, 0, *image.size)
-    boxes = sample(image, box, grid.columns, grid.rows, cfg.detail)
-    return tone([boxes[row][col] for row, col in slots], cfg.saturation, cfg.lightness)
+    n = cfg.tiles
+    pixels = sample(image, box, grid.columns * n, grid.rows * n, cfg.detail, max(MIN_SUB, SUB // n))
+    toned = tone([pixels[row * n + y][col * n + x] for row, col in slots for y in range(n) for x in range(n)],
+                 cfg.saturation, cfg.lightness)
+    return [toned[i:i + n * n] for i in range(0, len(toned), n * n)]
 
 
 def read(file):
@@ -95,16 +100,16 @@ def pad(image, aspect, background):
     return canvas
 
 
-def sample(image, box, columns, rows, detail):
-    """One colour per grid box, as rows of (r, g, b). `detail` moves each box from its average towards
+def sample(image, box, columns, rows, detail, sub=SUB):
+    """One colour per tile, as rows of (r, g, b). `detail` moves each tile from its average towards
     the part of it least like its surroundings, so thin lines and edges survive."""
     average = image.resize((columns, rows), Image.BOX, box=box)
     plain = [[_unit(average.getpixel((c, r))) for c in range(columns)] for r in range(rows)]
     if not detail:
         return plain
-    fine = image.resize((columns * SUB, rows * SUB), Image.BOX, box=box)
+    fine = image.resize((columns * sub, rows * sub), Image.BOX, box=box)
     around = average.filter(ImageFilter.GaussianBlur(NEIGHBOURS))
-    return [[colors.mix(plain[r][c], _standout(fine, c, r, around.getpixel((c, r))), detail, 'oklab')
+    return [[colors.mix(plain[r][c], _standout(fine, sub, c, r, around.getpixel((c, r))), detail, 'oklab')
              for c in range(columns)] for r in range(rows)]
 
 
@@ -116,17 +121,17 @@ def _rgb255(hex_color):
     return tuple(round(v * 255) for v in colors.parse(hex_color))
 
 
-def _standout(fine, col, row, around):
-    """Mean of the box's sub-pixels that differ most from `around`."""
-    pixels = [fine.getpixel((col * SUB + x, row * SUB + y)) for x in range(SUB) for y in range(SUB)]
-    pixels = sorted(pixels, key=lambda p: -math.dist(p, around))[:round(SUB * SUB * STANDOUT)]
+def _standout(fine, sub, col, row, around):
+    """Mean of the tile's sub-pixels that differ most from `around`."""
+    pixels = [fine.getpixel((col * sub + x, row * sub + y)) for x in range(sub) for y in range(sub)]
+    pixels = sorted(pixels, key=lambda p: -math.dist(p, around))[:round(sub * sub * STANDOUT)]
     return _unit(sum(channel) / len(pixels) for channel in zip(*pixels))
 
 
 def tone(rgbs, saturation, lightness):
     """Scale the colour strength, and squeeze or shift the tones into `lightness`. Tones never stretch, so a
     plain picture stays plain, and tones already inside stay as they are. A squeeze lets the darkest and
-    lightest few boxes meet the ends, so one black corner does not flatten the rest."""
+    lightest few tiles meet the ends, so one black corner does not flatten the rest."""
     labs = [colors.to_oklab(rgb) for rgb in rgbs]
     dark, light = lightness
     tones = sorted(lab[0] for lab in labs)

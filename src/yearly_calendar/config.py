@@ -14,7 +14,7 @@ from .export import FORMATS
 from .logo import POSITIONS, read as read_logo
 from .marks import check_date, region
 from .model import COLOR_UNITS, DIVIDER_STYLES, HIGHLIGHT_RULES, LABELS, MARK_CONTRAST, NAME_ALIGNS, points
-from .picture import FITS, read as read_picture
+from .picture import FITS, MAX_TILES, read as read_picture
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = ROOT / 'calendar.toml'
@@ -74,6 +74,7 @@ class Picture:
     fit: str
     crop: list
     background: str
+    tiles: int
     detail: float
     saturation: float
     lightness: list
@@ -303,6 +304,8 @@ def validate(settings):
         raise ConfigError('picture.crop takes left, top, right and bottom, from 0 to 1, like [0, 0, 1, 0.5]')
     if not (_shares(p.lightness, 2) and p.lightness[0] <= p.lightness[1]):
         raise ConfigError('picture.lightness takes a dark and a light end, from 0 to 1, like [0.6, 0.98]')
+    if not 1 <= p.tiles <= MAX_TILES:
+        raise ConfigError(f'picture.tiles takes a whole number from 1 to {MAX_TILES}')
     if not _shares([p.detail], 1):
         raise ConfigError('picture.detail takes a number from 0 to 1')
     if not (math.isfinite(p.saturation) and p.saturation >= 0):

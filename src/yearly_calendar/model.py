@@ -55,6 +55,7 @@ class Cell:
     fill: str
     highlight: tuple[str, str] | None     # (colour at top-left corner, colour at far corner)
     texts: tuple[Text, ...]
+    tiles: tuple[Patch, ...] = ()         # a picture's small squares, over the fill
 
 
 @dataclass(frozen=True)
@@ -284,15 +285,19 @@ def ink_backgrounds(highlight, rect, placed, font):
 def reads(cell, marks, settings, font, mark_contrast=MARK_CONTRAST):
     """True when every text in a day cell keeps its contrast: TEXT_CONTRAST for the numbers, and
     `mark_contrast` for names and red-letter numbers."""
-    names = len(mark_names(marks, cell.rect, cell.highlight, settings, font))
-    numbers = len(cell.texts) - names
-    for i, text in enumerate(cell.texts):
+    for text, needed in contrast_bars(cell, marks, settings, font, mark_contrast):
         backgrounds = ink_backgrounds(cell.highlight, cell.rect, [text.glyphs], font) if cell.highlight \
             else [colors.parse(cell.fill)]
-        needed = TEXT_CONTRAST if i < numbers and text.color != settings.holidays.color else mark_contrast
         if any(colors.contrast(colors.parse(text.color), bg) < needed for bg in backgrounds):
             return False
     return True
+
+
+def contrast_bars(cell, marks, settings, font, mark_contrast):
+    """(text, the contrast it asks for) for every text in a day cell."""
+    numbers = len(cell.texts) - len(mark_names(marks, cell.rect, cell.highlight, settings, font))
+    return [(text, TEXT_CONTRAST if i < numbers and text.color != settings.holidays.color else mark_contrast)
+            for i, text in enumerate(cell.texts)]
 
 
 def month_dividers(days, slots, grid, fade):

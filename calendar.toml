@@ -65,15 +65,16 @@ color = "#d999ff"   # lilac
 at = "12-24"
 color = "#9eb3ff"   # periwinkle
 
-[picture]               # a picture drawn with the boxes, one box per pixel. It replaces the colours above
+[picture]               # a picture drawn with the boxes. It replaces the colours above
 file = ""               # PNG, JPG, WebP or SVG, from the project folder. "" leaves the picture off
 fit = "cover"           # "cover" fills the grid and trims the edges, "contain" shows it all, "stretch" bends it
 crop = [0, 0, 1, 1]     # the part to use: left, top, right, bottom, as shares of the picture
 background = "#ffffff"  # shows through clear parts, and beside the picture with "contain"
-detail = 0.5            # 0: each box takes its average colour. 1: thin lines and edges stand out
+tiles = 1               # small tiles along each box side, 1 to 16. 1: each box is one colour
+detail = 0.5            # 0: each tile takes its average colour. 1: thin lines and edges stand out
 saturation = 1.2        # 1: colours as in the picture. Above 1: stronger
 lightness = [0.6, 0.98] # the darkest and lightest tone on the poster. 0 = black, 1 = white
-mark_contrast = 4.5     # how far holidays and your dates stand out from their box: 3 or more. Above 3, the box gets paler
+mark_contrast = 4.5     # how far holidays and your dates stand out from their box: 3 or more. Higher shifts the box more
 
 [highlight]
 days = "month_end"      # boxes with a dark corner: "month_end", "month_start" or "none"
