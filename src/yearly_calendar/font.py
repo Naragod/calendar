@@ -34,7 +34,7 @@ class Font:
 
     @classmethod
     def load(cls):
-        """Styles: 'regular' and 'bold' digits, 'text' letters. All three come from Inter."""
+        """Styles: 'regular', 'medium' and 'bold' digits, 'text' letters. All three come from Inter."""
         styles = {}
         for name in ('digits.json', 'letters.json'):
             raw = json.loads((ASSETS / name).read_text())
