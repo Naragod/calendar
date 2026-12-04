@@ -29,6 +29,10 @@ staircase = "even"      # empty boxes per row at the top left: "even" (3-2-1, ro
 
 [lines]
 color = "#000000"
+border_color = ""               # the lines between boxes. "": same as color
+border_opacity = 1.0            # 1: solid. 0.3: the boxes show through
+month_color = ""                # the lines between months. "": same as color
+frame_color = ""                # the outer frame. "": same as color
 cell_border = 9.0               # the line between two boxes
 frame = 22.5                    # the thick outer frame
 month_divider = 15.0            # the line where one month meets the next
@@ -94,6 +98,7 @@ corner_size = 15.7              # height of the corner labels
 corner_top = 13.5               # gap from the box edge to the labels.
 corner_left = 13.5              # 13.5 leaves 9 pt clear of the border
 corner_right = 13.5
+halo = 0                        # points of soft edge around text, in a shade of its box, for pictures. 0: none
 name_align = "centre"           # holiday and your-date names: "centre" or "left"
 color = "#000000"
 
@@ -110,6 +115,7 @@ color = "#b32322"       # red. Keeps 3:1 contrast on every box and against the l
 
 [my_dates]
 color = "#0e2987"       # navy
+color_number = false    # true: the big number takes this colour too
 label = "Your dates"    # their line in the white tiles
 dates = []              # like [{ date = "07-12", text = "Mum" },
                         #       { date = "2027-08-02", until = "2027-08-09", text = "Japan" }]
@@ -121,6 +127,7 @@ show = true             # "Day of year on the 1st": the day number of each month
 
 [legend]
 show = true             # the parts of a box, in words
+fill = ""               # the colour of every white tile. "": the page background
 
 [key]
 show = true             # a sample of each mark, beside 1 January

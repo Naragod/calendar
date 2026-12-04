@@ -53,6 +53,10 @@ class Grid:
 @dataclass(frozen=True)
 class Lines:
     color: str
+    border_color: str
+    border_opacity: float
+    month_color: str
+    frame_color: str
     cell_border: float
     frame: float
     month_divider: float
@@ -102,6 +106,7 @@ class Labels:
     corner_top: float
     corner_left: float
     corner_right: float
+    halo: float
     name_align: str
     color: str
 
@@ -124,6 +129,7 @@ class Holidays:
 @dataclass(frozen=True)
 class MyDates:
     color: str
+    color_number: bool
     label: str
     dates: list
 
@@ -131,6 +137,7 @@ class MyDates:
 @dataclass(frozen=True)
 class Legend:
     show: bool
+    fill: str
 
 
 @dataclass(frozen=True)
@@ -271,6 +278,19 @@ def _shares(values, count):
     return len(values) == count and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in values)
 
 
+def _optional_color(value):
+    """Raise ValueError unless `value` is empty or a colour."""
+    if value:
+        colors.parse(value)
+
+
+def _readable_tiles(fill, settings):
+    """Raise ValueError when the help tiles' text fades into them. Pictures often change labels.color."""
+    shown = settings.overview.show or settings.legend.show or settings.key.show
+    if shown and colors.contrast(colors.parse(fill), colors.parse(settings.labels.color)) < MARK_CONTRAST:
+        raise ValueError(f'labels.color {settings.labels.color} is hard to read on {fill}. Give the tiles another colour')
+
+
 def validate(settings):
     def choice(value, options, name):
         if value not in options:
@@ -293,6 +313,13 @@ def validate(settings):
         for key in ('date', 'until'):
             if key in entry:
                 _check(check_date, entry[key], f'my_dates.dates {key}')
+    if not _shares([settings.lines.border_opacity], 1):
+        raise ConfigError('lines.border_opacity takes a number from 0 to 1')
+    if not 0 <= settings.labels.halo < math.inf:
+        raise ConfigError('labels.halo takes 0 or more points')
+    for name in ('border_color', 'month_color', 'frame_color'):
+        _check(_optional_color, getattr(settings.lines, name), f'lines.{name}')
+    _check(_optional_color, settings.legend.fill, 'legend.fill')
     logo = settings.logo
     if logo.height <= 0 or logo.gap < 0:
         raise ConfigError('logo.height must be above 0, and logo.gap 0 or more')
@@ -315,6 +342,7 @@ def validate(settings):
     _check(colors.parse, p.background, 'picture.background')
     if p.file:
         _check(read_picture, p.file, 'picture.file')
+        _check(lambda fill: _readable_tiles(fill, settings), settings.legend.fill or settings.page.background, 'legend.fill')
     h = settings.holidays
     if h.country:
         _check(lambda code: region(code, h.subdivision), h.country, 'holidays')

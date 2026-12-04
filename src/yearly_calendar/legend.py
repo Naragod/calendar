@@ -34,7 +34,7 @@ def make_legend(tiles, grid, days, fill, holiday_labels, settings, font):
     cells, samples, outlines = [], [], []
     for kind, rect in zip(tiles, grid.tile_rects()):
         texts, sample_cells, sample_outlines = builders[kind](rect, ctx)
-        cells.append(Cell(None, rect, settings.page.background, None, texts))      # white: not a day
+        cells.append(Cell(None, rect, settings.legend.fill or settings.page.background, None, texts))      # not a day
         samples += sample_cells
         outlines += sample_outlines
     return tuple(cells), tuple(samples), tuple(outlines)

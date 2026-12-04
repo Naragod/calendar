@@ -32,6 +32,7 @@ DIVIDER_STYLES = ('fade', 'solid')
 NAME_ALIGNS = ('left', 'centre')
 TEXT_CONTRAST, MARK_CONTRAST = 4.5, 3.0     # WCAG's bars for small text and large text
 SMALLEST_NAME = 0.5              # share of the label size a long name may shrink to
+HALO_SHADE = 0.55                # how far a halo's colour goes from its box towards black or white
 NAME_LINES = 2                   # lines of holiday and your-date names a box holds
 
 
@@ -39,6 +40,7 @@ NAME_LINES = 2                   # lines of holiday and your-date names a box ho
 class Text:
     glyphs: tuple[Placed, ...]
     color: str
+    halo: tuple[str, float] | None = None       # (colour, width in points) of a soft edge
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,10 @@ class Scene:
     cells: tuple[Cell, ...]
     legend: tuple[Cell, ...]            # legend tiles, then the key's month-end sample
     line_color: str
+    border_color: str
+    border_opacity: float
+    month_color: str
+    frame_color: str
     cell_border: float
     grid_lines: tuple[Segment, ...]
     month_divider: float
@@ -159,10 +165,18 @@ def make_cell(day, rect, fill, marks, settings, font):
     labels = slot_labels(rect, cfg, [label_text(kind, day, cfg) for kind in (cfg.centre, cfg.top_left, cfg.top_right)],
                          cfg.centre_size)
     texts = place_labels(labels, style, rect, highlight, settings, font)
-    is_holiday = any(mark.kind == 'holiday' for mark in marks)
-    if is_holiday and not highlight and labels and labels[0].align == 'centre':
-        texts = (replace(texts[0], color=settings.holidays.color),) + texts[1:]
+    color = number_color(marks, settings)
+    if color and not highlight and labels and labels[0].align == 'centre':
+        texts = (replace(texts[0], color=color),) + texts[1:]
     return Cell(day.day_of_year, rect, fill, highlight, texts + mark_names(marks, rect, highlight, settings, font))
+
+
+def number_color(marks, settings):
+    """The big number's own colour on a marked day: a holiday's comes first. None on other days."""
+    kinds = {mark.kind for mark in marks}
+    if 'holiday' in kinds:
+        return settings.holidays.color
+    return settings.my_dates.color if 'mine' in kinds and settings.my_dates.color_number else None
 
 
 def day_marks(year, settings):
@@ -296,8 +310,22 @@ def reads(cell, marks, settings, font, mark_contrast=MARK_CONTRAST):
 def contrast_bars(cell, marks, settings, font, mark_contrast):
     """(text, the contrast it asks for) for every text in a day cell."""
     numbers = len(cell.texts) - len(mark_names(marks, cell.rect, cell.highlight, settings, font))
-    return [(text, TEXT_CONTRAST if i < numbers and text.color != settings.holidays.color else mark_contrast)
+    colored = number_color(marks, settings)
+    return [(text, TEXT_CONTRAST if i < numbers and text.color != colored else mark_contrast)
             for i, text in enumerate(cell.texts)]
+
+
+def with_halo(cell, width):
+    """The cell with a soft edge round its texts: its fill, taken most of the way to black round light
+    text and to white round dark text."""
+    if not width:
+        return cell
+    fill = colors.parse(cell.fill)
+
+    def halo(text):
+        end = (0, 0, 0) if colors.luminance(colors.parse(text.color)) > colors.luminance(fill) else (1, 1, 1)
+        return colors.to_hex(colors.mix(fill, end, HALO_SHADE, 'oklab')), width
+    return replace(cell, texts=tuple(replace(text, halo=halo(text)) for text in cell.texts))
 
 
 def month_dividers(days, slots, grid, fade):

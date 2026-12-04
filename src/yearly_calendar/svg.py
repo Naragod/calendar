@@ -3,6 +3,7 @@ import math
 
 from .layout import Rect
 
+HALO_OPACITY = 0.75
 SEAM = 1.0       # pt a picture tile reaches under its neighbours
 
 
@@ -14,18 +15,19 @@ def to_svg(scene, font):
     texts = [text for box in boxes for text in box.texts] + ([scene.title] if scene.title else [])
     defs = (_glyph_defs(texts, font)
             + [_highlight_gradient(f'hl{i}', box) for i, box in enumerate(highlighted)]
-            + [_fade_gradient(f'fd{i}', segment, scene.line_color) for i, segment in enumerate(faded)])
+            + [_fade_gradient(f'fd{i}', segment, scene.month_color) for i, segment in enumerate(faded)])
     body = [
         f'<rect width="{_num(scene.width)}" height="{_num(scene.height)}" fill="{scene.background}"/>',
         *_cell_groups(boxes),
         *_tiles(boxes),
         *(_rect(box.rect, f'url(#hl{i})') for i, box in enumerate(highlighted)),
         *(_patch(patch, scene.line_color) for patch in scene.patches),
-        *([_lines(solid, scene.month_divider, scene.line_color)] if solid else []),
+        *([_lines(solid, scene.month_divider, scene.month_color)] if solid else []),
         *(f'<path d="{_segment(segment)}" fill="none" stroke="url(#fd{i})" stroke-width="{_num(scene.month_divider)}"/>'
           for i, segment in enumerate(faded)),
-        _lines(scene.grid_lines, scene.cell_border, scene.line_color),     # cell borders stay unbroken
-        f'<path d="{_poly(scene.frame_outer)} {_poly(scene.frame_inner)}" fill="{scene.line_color}" fill-rule="evenodd"/>',
+        _lines(scene.grid_lines, scene.cell_border, scene.border_color, scene.border_opacity),   # cell borders stay unbroken
+        f'<path d="{_poly(scene.frame_outer)} {_poly(scene.frame_inner)}" fill="{scene.frame_color}" fill-rule="evenodd"/>',
+        *(_halo(text) for text in texts if text.halo),
         *(_text(text) for text in texts),
         *([_logo(scene.logo)] if scene.logo else []),
     ]
@@ -95,9 +97,10 @@ def _segment(s):
     return f'M{_num(s.x1)} {_num(s.y1)}L{_num(s.x2)} {_num(s.y2)}'
 
 
-def _lines(segments, width, color):
+def _lines(segments, width, color, opacity=1.0):
     d = ' '.join(_segment(s) for s in segments)
-    return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{_num(width)}" stroke-linecap="square"/>'
+    see_through = f' stroke-opacity="{_num(opacity)}"' if opacity < 1 else ''
+    return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{_num(width)}"{see_through} stroke-linecap="square"/>'
 
 
 def _poly(pts):
@@ -108,6 +111,13 @@ def _text(text):
     uses = ''.join(f'<use xlink:href="#{_glyph_id(g.style, g.char)}" '
                    f'transform="translate({_num(g.x)} {_num(g.y)}) scale({_num(g.scale)})"/>' for g in text.glyphs)
     return f'<g fill="{text.color}">{uses}</g>'
+
+
+def _halo(text):
+    color, width = text.halo
+    uses = ''.join(f'<use xlink:href="#{_glyph_id(g.style, g.char)}" stroke-width="{_num(2 * width / g.scale)}" '
+                   f'transform="translate({_num(g.x)} {_num(g.y)}) scale({_num(g.scale)})"/>' for g in text.glyphs)
+    return f'<g fill="none" stroke="{color}" stroke-opacity="{HALO_OPACITY}" stroke-linejoin="round">{uses}</g>'
 
 
 def _logo(logo):
