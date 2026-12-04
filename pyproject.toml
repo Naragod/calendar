@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE", "assets/Inter-OFL.txt"]
 authors = [{ name = "Mateo Naranjo Barandica" }]
 requires-python = ">=3.11"
-dependencies = ["cairosvg>=2.7", "holidays>=0.60"]
+dependencies = ["cairosvg>=2.7", "holidays>=0.60", "pillow>=10"]
 
 [project.urls]
 Repository = "https://github.com/Naragod/calendar"

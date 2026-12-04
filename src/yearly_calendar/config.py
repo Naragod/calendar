@@ -3,16 +3,18 @@
 calendar.toml in the project root holds every setting with its default; presets and user
 files only need the keys they change.
 """
+import math
 import tomllib
 from dataclasses import dataclass, fields, is_dataclass
 from pathlib import Path
 
-from .colors import SPACES
+from . import colors
 from .dates import WEEK_NUMBERINGS
 from .export import FORMATS
 from .logo import POSITIONS, read as read_logo
 from .marks import check_date, region
-from .model import COLOR_UNITS, DIVIDER_STYLES, HIGHLIGHT_RULES, LABELS, NAME_ALIGNS, points
+from .model import COLOR_UNITS, DIVIDER_STYLES, HIGHLIGHT_RULES, LABELS, MARK_CONTRAST, NAME_ALIGNS, points
+from .picture import FITS, read as read_picture
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = ROOT / 'calendar.toml'
@@ -64,6 +66,18 @@ class Colors:
     even_pace: bool
     stops: list
     palette: list
+
+
+@dataclass(frozen=True)
+class Picture:
+    file: str
+    fit: str
+    crop: list
+    background: str
+    detail: float
+    saturation: float
+    lightness: list
+    mark_contrast: float
 
 
 @dataclass(frozen=True)
@@ -152,6 +166,7 @@ class Settings:
     grid: Grid
     lines: Lines
     colors: Colors
+    picture: Picture
     highlight: Highlight
     labels: Labels
     weekends: Weekends
@@ -250,6 +265,11 @@ def _length(value):
         return False
 
 
+def _shares(values, count):
+    """True for `count` numbers from 0 to 1."""
+    return len(values) == count and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in values)
+
+
 def validate(settings):
     def choice(value, options, name):
         if value not in options:
@@ -277,6 +297,21 @@ def validate(settings):
         raise ConfigError('logo.height must be above 0, and logo.gap 0 or more')
     if logo.file:
         _check(read_logo, logo.file, 'logo.file')
+    p = settings.picture
+    choice(p.fit, FITS, 'picture.fit')
+    if not (_shares(p.crop, 4) and p.crop[0] < p.crop[2] and p.crop[1] < p.crop[3]):
+        raise ConfigError('picture.crop takes left, top, right and bottom, from 0 to 1, like [0, 0, 1, 0.5]')
+    if not (_shares(p.lightness, 2) and p.lightness[0] <= p.lightness[1]):
+        raise ConfigError('picture.lightness takes a dark and a light end, from 0 to 1, like [0.6, 0.98]')
+    if not _shares([p.detail], 1):
+        raise ConfigError('picture.detail takes a number from 0 to 1')
+    if not (math.isfinite(p.saturation) and p.saturation >= 0):
+        raise ConfigError('picture.saturation takes 0 or more')
+    if not MARK_CONTRAST <= p.mark_contrast <= 21:
+        raise ConfigError(f'picture.mark_contrast takes a number from {MARK_CONTRAST:g} to 21')
+    _check(colors.parse, p.background, 'picture.background')
+    if p.file:
+        _check(read_picture, p.file, 'picture.file')
     h = settings.holidays
     if h.country:
         _check(lambda code: region(code, h.subdivision), h.country, 'holidays')
@@ -289,7 +324,7 @@ def validate(settings):
             raise ConfigError(f'{name} can use {{year}} and no other name in braces; got {template!r}') from None
     choice(settings.lines.month_divider_style, DIVIDER_STYLES, 'lines.month_divider_style')
     choice(settings.colors.by, COLOR_UNITS, 'colors.by')
-    choice(settings.colors.space, SPACES, 'colors.space')
+    choice(settings.colors.space, colors.SPACES, 'colors.space')
     choice(settings.highlight.days, HIGHLIGHT_RULES, 'highlight.days')
     choice(settings.labels.week_numbering, WEEK_NUMBERINGS, 'labels.week_numbering')
     choice(settings.labels.name_align, NAME_ALIGNS, 'labels.name_align')

@@ -30,6 +30,7 @@ LABELS = {                       # kind: (text for a day, words for the legend)
 }
 DIVIDER_STYLES = ('fade', 'solid')
 NAME_ALIGNS = ('left', 'centre')
+TEXT_CONTRAST, MARK_CONTRAST = 4.5, 3.0     # WCAG's bars for small text and large text
 SMALLEST_NAME = 0.5              # share of the label size a long name may shrink to
 NAME_LINES = 2                   # lines of holiday and your-date names a box holds
 
@@ -259,6 +260,13 @@ def highlight_text_color(highlight, rect, placed, font, text_color, label_color)
         return label_color
     if text_color != 'auto':
         return text_color
+    backgrounds = ink_backgrounds(highlight, rect, placed, font)
+    return max([label_color, '#ffffff'],
+               key=lambda c: min((colors.contrast(colors.parse(c), bg) for bg in backgrounds), default=0))
+
+
+def ink_backgrounds(highlight, rect, placed, font):
+    """The lightest and darkest of the highlight's gradient under the glyphs' ink; empty without glyphs."""
     diagonal = math.hypot(rect.w, rect.h)
     reach = []                       # 0 at the light top-left corner, 1 at the dark far corner
     for glyphs in placed:
@@ -268,11 +276,23 @@ def highlight_text_color(highlight, rect, placed, font, text_color, label_color)
                 for y in (g.y - CAP * g.scale, g.y):
                     reach.append(min(1.0, math.hypot(x - rect.x, y - rect.y) / diagonal))
     if not reach:
-        return label_color
+        return []
     light, dark = colors.parse(highlight[0]), colors.parse(highlight[1])
-    backgrounds = [colors.mix(light, dark, t, 'srgb') for t in (min(reach), max(reach))]
-    return max([label_color, '#ffffff'],
-               key=lambda c: min(colors.contrast(colors.parse(c), bg) for bg in backgrounds))
+    return [colors.mix(light, dark, t, 'srgb') for t in (min(reach), max(reach))]
+
+
+def reads(cell, marks, settings, font, mark_contrast=MARK_CONTRAST):
+    """True when every text in a day cell keeps its contrast: TEXT_CONTRAST for the numbers, and
+    `mark_contrast` for names and red-letter numbers."""
+    names = len(mark_names(marks, cell.rect, cell.highlight, settings, font))
+    numbers = len(cell.texts) - names
+    for i, text in enumerate(cell.texts):
+        backgrounds = ink_backgrounds(cell.highlight, cell.rect, [text.glyphs], font) if cell.highlight \
+            else [colors.parse(cell.fill)]
+        needed = TEXT_CONTRAST if i < numbers and text.color != settings.holidays.color else mark_contrast
+        if any(colors.contrast(colors.parse(text.color), bg) < needed for bg in backgrounds):
+            return False
+    return True
 
 
 def month_dividers(days, slots, grid, fade):

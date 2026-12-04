@@ -24,7 +24,7 @@ def read(file):
     """The file's root <svg> element and its viewBox. `file` is relative to the project folder, or absolute."""
     try:
         root = ET.parse(ROOT / Path(file).expanduser()).getroot()
-    except OSError:
+    except (OSError, RuntimeError):             # RuntimeError: a ~name with no home folder
         raise ValueError(f'found no file at {file!r}') from None
     except ET.ParseError as e:
         raise ValueError(f'{file!r} is not an SVG file ({e})') from None
