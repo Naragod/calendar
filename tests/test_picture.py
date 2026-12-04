@@ -1,15 +1,18 @@
 """Pictures drawn with the day boxes. Every test makes its own picture."""
 import math
 import random
+import re
+from io import BytesIO
 
 import pytest
 from PIL import Image
 
 from yearly_calendar import cli, colors, config, picture
+from yearly_calendar.export import render
 from yearly_calendar.font import Font
 from yearly_calendar.model import ink_backgrounds
 from yearly_calendar.scene import build_scene
-from yearly_calendar.svg import to_svg
+from yearly_calendar.svg import _tiles, to_svg
 
 EXACT = ['picture.fit="stretch"', 'picture.detail=0', 'picture.saturation=1', 'picture.lightness=[0,1]',
          'picture.mark_contrast=3', 'holidays.country=""', 'highlight.days="none"']
@@ -218,7 +221,7 @@ def test_paths(save, tmp_path, monkeypatch):
     'picture.detail=2', 'picture.detail=-1', 'picture.detail=nan', 'picture.saturation=-1', 'picture.saturation=inf',
     'picture.saturation=nan', 'picture.lightness=[0.9,0.5]', 'picture.lightness=[0.5]', 'picture.lightness=[0,2]',
     'picture.lightness=["a","b"]', 'picture.background="blue"', 'picture.background="#zzzzzz"', 'picture.background=""',
-    'picture.mark_contrast=2', 'picture.mark_contrast=22', 'picture.mark_contrast=nan', 'picture.file="missing.png"',
+    'picture.tiles=0', 'picture.tiles=17', 'picture.tiles=2.5', 'picture.tiles=-1', 'picture.mark_contrast=2', 'picture.mark_contrast=22', 'picture.mark_contrast=nan', 'picture.file="missing.png"',
     'picture.file="docs"', 'picture.file="missing.svg"', 'picture.file="~nobody_here/a.png"',
     'picture.file="~nobody_here/a.svg"'])
 def test_bad_settings_are_reported_by_name(override):
@@ -406,6 +409,114 @@ def test_detail_brings_out_a_thin_line():
 def test_detail_leaves_a_plain_picture_alone():
     boxes = picture.sample(Image.new('RGB', (500, 400), '#74c6ea'), (0, 0, 500, 400), 21, 18, 1)
     assert {colors.to_hex(c) for row in boxes for c in row} == {'#74c6ea'}
+
+
+# --- small tiles --------------------------------------------------------------------------
+
+def pale_noise(size, seed):
+    rng = random.Random(seed)
+    image = Image.new('RGB', size)
+    image.putdata([rng.choice(PALE) for _ in range(size[0] * size[1])])
+    return image
+
+
+@pytest.mark.parametrize('year', [2027, 2028])
+@pytest.mark.parametrize('n', [2, 3, 8, 16])
+def test_each_tile_takes_its_own_pixel(font, save, year, n):
+    image = pale_noise((21 * n, 18 * n), n)
+    scene = build_scene(year, load(save(image), *EXACT, f'picture.tiles={n}'), font)
+    x0, y0 = min(c.rect.x for c in scene.cells), min(c.rect.y for c in scene.cells)
+    for cell in scene.cells:
+        assert len(cell.tiles) == n * n
+        for tile in cell.tiles:
+            at = (round((tile.rect.x - x0) / tile.rect.w), round((tile.rect.y - y0) / tile.rect.h))
+            assert max(abs(a - b) for a, b in zip(rgb(tile.fill), image.getpixel(at))) <= 1
+
+
+def test_tiles_fill_their_box(font, save):
+    for cell in build_scene(2027, load(save(noise(20)), 'picture.tiles=3'), font).cells:
+        assert sum(t.rect.w * t.rect.h for t in cell.tiles) == pytest.approx(cell.rect.w * cell.rect.h)
+        assert min(t.rect.x for t in cell.tiles) == pytest.approx(cell.rect.x)
+        assert max(t.rect.y + t.rect.h for t in cell.tiles) == pytest.approx(cell.rect.y + cell.rect.h)
+
+
+def test_no_tiles_by_default(font, save):
+    assert not any(c.tiles for c in build_scene(2027, load(save(noise(21))), font).cells)
+    assert not any(c.tiles for c in build_scene(2027, config.load(), font).cells)
+
+
+@pytest.mark.parametrize('overrides', [[], ['holidays.country="GB"', 'holidays.subdivision="ENG"'],
+                                       ['highlight.days="month_start"'], ['picture.mark_contrast=11'],
+                                       ['picture.lightness=[0,1]', 'picture.saturation=3']])
+@pytest.mark.parametrize('name', ['noise', 'black', 'white', 'red', 'halves'])
+def test_text_reads_on_every_tile(font, save, name, overrides):
+    s = load(save(PICTURES[name]), DATES, 'picture.tiles=4', *overrides)
+    for cell in build_scene(2027, s, font).cells:
+        assert cell.highlight is None
+        for text in cell.texts:
+            bar = 4.5 if text.color == s.labels.color else 3
+            for tile in cell.tiles:
+                assert colors.contrast(colors.parse(text.color), colors.parse(tile.fill)) >= bar, cell.day_of_year
+
+
+def test_special_day_tiles_reach_the_mark_contrast(font, save):
+    s = load(save(noise(22)), 'picture.tiles=4', 'picture.mark_contrast=11', 'holidays.country=""',
+             'my_dates.dates=[{date="07-12",text="Mum"}]')
+    cell = build_scene(2027, s, font).cells[192]
+    assert min(colors.contrast(colors.parse(s.my_dates.color), colors.parse(t.fill)) for t in cell.tiles) >= 11
+
+
+def test_month_end_tiles_darken_to_the_corner(font, save):
+    file = save(Image.new('RGB', (9, 9), PALE[1]))
+    cells = build_scene(2027, load(file, *EXACT, 'picture.tiles=4', 'highlight.days="month_end"',
+                                   'highlight.darkness=0.15'), font).cells
+    light = [colors.luminance(colors.parse(t.fill)) for t in cells[30].tiles]
+    assert light[0] > light[5] > light[10] > light[15]
+    assert {t.fill for t in cells[29].tiles} == {'#c3f0ff'}
+
+
+def test_fill_under_the_tiles_is_their_average(font, save):
+    cell = build_scene(2027, load(save(noise(23)), 'picture.tiles=4', 'picture.lightness=[0,1]'), font).cells[100]
+    shades = [rgb(t.fill) for t in cell.tiles]
+    assert rgb(cell.fill) == pytest.approx([sum(c) / 16 for c in zip(*shades)], abs=1)
+
+
+def test_hopeless_tiles_are_reported(font, save):
+    s = load(save(noise(24)), 'picture.tiles=4', 'labels.color="#ffffff"', 'holidays.country=""',
+             'my_dates.dates=[{date="07-12",text="Mum"}]')
+    with pytest.raises(ValueError, match='2027-07-12'):
+        build_scene(2027, s, font)
+
+
+def test_tiles_print_without_seams(font, save):
+    """Each box is half pale, half grey, over a fill in between. A seam in the pale half would show that fill."""
+    image = Image.new('RGB', (42, 18), '#909090')
+    for x in range(0, 42, 2):
+        image.paste(PALE[0], (x, 0, x + 1, 18))
+    s = load(save(image), *EXACT, 'picture.tiles=8', 'labels.centre="none"',
+             'labels.top_left="none"', 'labels.top_right="none"')
+    scene = build_scene(2027, s, font)
+    png = render(to_svg(scene, font).encode(), 'png', 100, scene.width, scene.height)
+    image, k = Image.open(BytesIO(png)).convert('RGB'), 100 / 72
+    r, edge = scene.cells[100].rect, s.lines.month_divider
+    box = image.crop([round(v * k) for v in (r.x + edge, r.y + edge, r.x + r.w / 2 - 3, r.y + r.h - edge)])
+    assert all(abs(a - b) <= 1 for _, color in box.getcolors() for a, b in zip(color, PALE[0]))
+
+
+def test_drawn_tiles_stay_inside_their_box(font, save):
+    """The overlap that hides seams stops at the box edge."""
+    scene = build_scene(2027, load(save(noise(25)), 'picture.tiles=2'), font)
+    cell = scene.cells[200]
+    group = _tiles([cell])[0]
+    for x, y, w, h in re.findall(r'x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"', group):
+        assert float(x) + float(w) <= cell.rect.x + cell.rect.w + 0.01
+        assert float(y) + float(h) <= cell.rect.y + cell.rect.h + 0.01
+
+
+@pytest.mark.parametrize('size', ['36x48', '24x36'])
+def test_tiles_at_other_sizes(font, save, size):
+    s = load(save(noise(26)), 'picture.tiles=4', *cli.overrides_from(cli.parse_args(['2027', '--size', size])))
+    assert {len(c.tiles) for c in build_scene(2027, s, font).cells} == {16}
 
 
 # --- the rest of the poster -------------------------------------------------------------
